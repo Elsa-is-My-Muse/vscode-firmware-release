@@ -1,0 +1,87 @@
+name: Publish to VS Code Marketplace
+run-name: Marketplace ${{ inputs.tag }}${{ inputs.dry_run && ' (validation only)' || '' }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing version tag to publish (for example, v0.2.0)
+        required: true
+        default: v0.2.0
+        type: string
+      dry_run:
+        description: Test and package without submitting to Marketplace
+        required: true
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: marketplace-firmware-release
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      RELEASE_TAG: ${{ inputs.tag }}
+    steps:
+      - name: Validate version tag
+        shell: bash
+        run: |
+          if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Use a stable version tag such as v0.2.0."
+            exit 1
+          fi
+
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ inputs.tag }}
+          persist-credentials: false
+
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '22'
+          cache: npm
+
+      - name: Verify extension identity and version
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+          const manifest = require('./package.json');
+          if (manifest.name !== 'firmware-release' || manifest.publisher !== 'elsa-tools') {
+            throw new Error('Expected the elsa-tools.firmware-release extension.');
+          }
+          if (`v${manifest.version}` !== process.env.RELEASE_TAG) {
+            throw new Error('The version tag must match package.json.');
+          }
+          fs.appendFileSync(process.env.GITHUB_ENV,
+            `EXTENSION_PACKAGE=firmware-release-${manifest.version}.vsix\n`);
+          NODE
+
+      - run: npm ci --ignore-scripts
+
+      - name: Test and package
+        run: npm run package
+
+      - name: Publish using Marketplace Trusted Publishing
+        if: ${{ !inputs.dry_run }}
+        run: npx --no-install vsce publish --oidc --packagePath "$EXTENSION_PACKAGE"
+
+      - name: Record result
+        env:
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          node <<'NODE'
+          const fs = require('node:fs');
+          const result = process.env.DRY_RUN === 'true'
+            ? 'Validation passed. No Marketplace submission was made.'
+            : 'Marketplace accepted the upload. Check the listing for validation status.';
+          fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,
+            `## Firmware Release ${process.env.RELEASE_TAG}\n\n${result}\n`);
+          NODE

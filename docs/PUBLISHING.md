@@ -30,23 +30,50 @@ Create a release for the matching version tag and attach the generated VSIX and 
 
 ## Publish to Marketplace / 上架扩展商店
 
-The repository owner must have a Visual Studio Marketplace publisher and permission to publish under `elsa-tools`, or choose another publisher and update the extension identity deliberately. The existing publisher string does not establish ownership of that publisher account.
+The repository owner must create or confirm a Visual Studio Marketplace publisher with the ID **`elsa-tools`**, and have permission to publish under it. Sign in at the [publisher management page](https://marketplace.visualstudio.com/manage) with your Microsoft account. A GitHub login or the publisher string in `package.json` does not establish Marketplace publisher ownership. If this ID belongs to somebody else, select your own publisher ID and deliberately update the extension identity before publishing.
 
-仓库所有者需要创建或确认 Visual Studio Marketplace 发布者，并拥有 `elsa-tools` 的发布权限。若更换 publisher，扩展 ID 也会改变，需要单独处理已有用户迁移。
+仓库所有者先用 Microsoft 账号登录[发布者管理页面](https://marketplace.visualstudio.com/manage)，创建或确认 ID 为 **`elsa-tools`** 的发布者，并拥有发布权限。GitHub 的登录状态不能替代 Marketplace 发布者身份。如果该 ID 已被他人占用，需要选择自己的 ID 并同步修改扩展身份。
 
-Once publisher access and the distribution terms are confirmed, follow Microsoft's publishing guide and authenticate locally. With the repository's existing development dependencies installed, the CLI commands are:
+### Recommended: GitHub Actions Trusted Publishing / 推荐：可信发布
 
-```text
-npx --no-install vsce login elsa-tools
-npx --no-install vsce publish
-```
+The repository includes [a manual publishing workflow](../.github/workflows/publish-marketplace.yml). It uses OpenID Connect (OIDC), so no Marketplace PAT or repository publishing secret is required. Microsoft's current guidance recommends federated publishing; global Azure DevOps PATs were retired on December 1, 2026.
 
-These commands are maintainer actions; packaging and CI do not invoke them. Keep publisher credentials outside source control and never paste them into an issue or README. After publishing, verify the exact `elsa-tools.firmware-release` listing and update the installation instructions with its real Marketplace URL.
+仓库已配置手动触发的 OIDC 发布流程，无需保存 Marketplace PAT 或向仓库添加发布密钥。微软当前推荐联合身份发布；Azure DevOps 的全局 PAT 已于 2026 年 12 月 1 日停用。
 
-确认发布者权限与分发条款后，按官方指南完成本地认证和发布；打包命令与 CI 不会自动执行上架。发布后再核对真实商店页面并更新安装入口。
+Under your publisher, open **Trusted Publishing**, choose **Create**, and enter:
 
-The project keeps its existing `UNLICENSED` designation. This localization update does not select or grant a new license.
+| Marketplace field | Value |
+| --- | --- |
+| Policy name | `firmware-release-github` |
+| Repository owner | `Elsa-is-My-Muse` |
+| Repository | `vscode-firmware-release` |
+| Workflow | `publish-marketplace.yml` |
+| Environment | Leave empty; this workflow does not use a GitHub environment. |
 
-本次多语言更新保留 `UNLICENSED`，未替项目选择或授予新许可证。
+在发布者的 **Trusted Publishing** 页面按上表创建策略。`Workflow` 只填写文件名；`Environment` 留空，必须与流程的实际配置一致。
+
+Then open the repository's **Actions → Publish to VS Code Marketplace → Run workflow** on the default branch:
+
+1. Enter an existing stable release tag, such as `v0.2.0`.
+2. For validation only, enable `dry_run`. It installs locked development dependencies, runs the tests, and builds the VSIX without submitting it.
+3. To publish, leave `dry_run` disabled. The workflow checks out the requested tag, verifies `elsa-tools.firmware-release` and the matching version, runs tests during packaging, and submits the resulting VSIX with `vsce publish --oidc`.
+
+创建策略后，在仓库的 **Actions → Publish to VS Code Marketplace → Run workflow** 中填写现有版本标签。勾选 `dry_run` 只验证和打包；取消勾选才会提交商店。流程仅能手动启动，现有 CI 不会自动上架。
+
+A successful upload can still be followed by Marketplace validation. Confirm that the exact extension listing is public and installable before announcing store availability or changing the README installation status. Each subsequent upload needs a new version; do not reuse an already published version.
+
+上传成功后仍可能需要等待 Marketplace 验证。确认真实页面公开且可安装后，再更新 README 的商店安装说明。后续更新需要递增版本号。
+
+### Alternative: upload the existing VSIX / 也可直接上传 VSIX
+
+Sign in to the publisher management page, select your publisher, choose **New extension → Visual Studio Code**, and upload `firmware-release-0.2.0.vsix` from the GitHub Release. This is an alternative when you prefer not to configure Trusted Publishing.
+
+也可以登录发布者管理页面，在自己的发布者下选择 **New extension → Visual Studio Code**，上传 GitHub Release 提供的 `firmware-release-0.2.0.vsix`。
+
+The project keeps its existing `UNLICENSED` designation. This publishing setup does not select or grant a new source license.
+
+当前继续保留 `UNLICENSED` 标识；本次发布配置不替项目选择新的源码许可证。
 
 - [Microsoft: Publishing extensions](https://code.visualstudio.com/api/working-with-extensions/publishing-extension)
+- [Microsoft: Marketplace Trusted Publishing](https://aka.ms/vsm/trustedpublishing)
+- [Microsoft: Retirement of global Personal Access Tokens](https://devblogs.microsoft.com/devops/retirement-of-global-personal-access-tokens-in-azure-devops/)
