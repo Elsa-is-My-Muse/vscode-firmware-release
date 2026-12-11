@@ -7,7 +7,8 @@ const path = require('node:path');
 const Module = require('node:module');
 const { spawnSync } = require('node:child_process');
 const { test } = require('node:test');
-const { readVersion, detectProject, buildCommand, latestArchive } = require('../project');
+const projectHelpers = require('../project');
+const { readVersion, detectProject, buildCommand, latestArchive } = projectHelpers;
 
 function header(prefix, major = 1, minor = 10, patch = 32) {
     return `#define ${prefix}_MAJOR ${major}\r\n#define ${prefix}_MINOR ${minor}\r\n`
@@ -92,6 +93,10 @@ function mockHost(root) {
     };
     const original = Module._load;
     Module._load = function (request, ...args) {
+        if (request === './project') {
+            // The editor mock represents a Windows host even on Linux CI.
+            return { ...projectHelpers, buildCommand: (project, mode) => buildCommand(project, mode, 'win32') };
+        }
         return request === 'vscode' ? vscode : original.call(this, request, ...args);
     };
     let extension;
