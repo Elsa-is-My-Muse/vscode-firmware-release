@@ -3,6 +3,28 @@
 const vscode = require('vscode');
 const { detectProject, buildCommand, latestArchive } = require('./project');
 
+function taskName(mode) {
+    const names = {
+        release: vscode.l10n.t('Build and Release'),
+        incremental: vscode.l10n.t('Incremental Release'),
+        check: vscode.l10n.t('Check Build Environment')
+    };
+    return names[mode];
+}
+
+function buildErrorMessage(error) {
+    switch (error.code) {
+        case 'WINDOWS_REQUIRED':
+            return vscode.l10n.t('Firmware releases require Windows.');
+        case 'UNKNOWN_MODE':
+            return vscode.l10n.t('Unknown release mode: {0}', error.mode);
+        case 'FULL_REBUILD_REQUIRED':
+            return vscode.l10n.t('This project requires a full rebuild. Use Firmware: Build and Release.');
+        default:
+            return error.message;
+    }
+}
+
 function activate(context) {
     let projects = [];
     let watchers = [];
@@ -10,7 +32,7 @@ function activate(context) {
     const executions = new Map();
     const completedExecutions = new WeakSet();
     const button = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 95);
-    button.name = 'Firmware Release';
+    button.name = vscode.l10n.t('Firmware Release');
     button.command = 'firmwareRelease.build';
     context.subscriptions.push(button);
 
@@ -40,10 +62,12 @@ function activate(context) {
             button.hide();
             return;
         }
-        button.text = running ? '$(sync~spin) 编译中' : `$(package) 发布${project?.version ? ` ${project.version}` : ''}`;
-        button.tooltip = running ? `${running.project.label}: ${running.mode}`
-            : project ? `Build and release ${project.label} (${project.version || 'version unavailable'})`
-                : 'Build and release a firmware project';
+        button.text = running ? '$(sync~spin) ' + vscode.l10n.t('Building')
+            : '$(package) ' + (project?.version ? vscode.l10n.t('Release {0}', project.version) : vscode.l10n.t('Release'));
+        button.tooltip = running ? vscode.l10n.t('{0}: {1}', running.project.label, taskName(running.mode))
+            : project ? vscode.l10n.t('Build and release {0} ({1})', project.label,
+                project.version || vscode.l10n.t('version unavailable'))
+                : vscode.l10n.t('Build and release a firmware project');
         button.show();
     }
 
@@ -66,13 +90,13 @@ function activate(context) {
             return active;
         }
         if (!projects.length) {
-            vscode.window.showWarningMessage('Open a firmware project containing build_release.bat.');
+            vscode.window.showWarningMessage(vscode.l10n.t('Open a firmware project containing build_release.bat.'));
             return null;
         }
         const chosen = await vscode.window.showQuickPick(projects.map(project => ({
-            label: project.label, description: project.version || 'version unavailable',
+            label: project.label, description: project.version || vscode.l10n.t('version unavailable'),
             detail: project.root, project
-        })), { placeHolder: 'Select the firmware project to build' });
+        })), { placeHolder: vscode.l10n.t('Select the firmware project to build') });
         return chosen?.project || null;
     }
 
@@ -81,16 +105,16 @@ function activate(context) {
         if (archive) {
             return vscode.commands.executeCommand('revealFileInOS', vscode.Uri.file(archive));
         }
-        vscode.window.showInformationMessage('No release ZIP exists yet. Build a release first.');
+        vscode.window.showInformationMessage(vscode.l10n.t('No release ZIP exists yet. Build a release first.'));
     }
 
     async function run(mode) {
         if (!vscode.workspace.isTrusted) {
-            vscode.window.showWarningMessage('Trust this workspace before building firmware.');
+            vscode.window.showWarningMessage(vscode.l10n.t('Trust this workspace before building firmware.'));
             return;
         }
         if (running) {
-            vscode.window.showInformationMessage('A firmware task is already running. See the task terminal.');
+            vscode.window.showInformationMessage(vscode.l10n.t('A firmware task is already running. See the task terminal.'));
             return;
         }
         const project = await chooseProject();
@@ -99,9 +123,9 @@ function activate(context) {
         }
         try {
             const command = buildCommand(project, mode);
-            const names = { release: 'Build and Release', incremental: 'Incremental Release', check: 'Check Build Environment' };
             const task = new vscode.Task({ type: 'firmware-release', project: project.root, mode }, project.folder,
-                names[mode], 'Firmware', new vscode.ProcessExecution(command.executable, command.args, command.options), []);
+                taskName(mode), vscode.l10n.t('Firmware'),
+                new vscode.ProcessExecution(command.executable, command.args, command.options), []);
             task.group = vscode.TaskGroup.Build;
             task.presentationOptions = { reveal: vscode.TaskRevealKind.Always, panel: vscode.TaskPanelKind.Dedicated, clear: true };
             running = { project, mode, task };
@@ -114,7 +138,7 @@ function activate(context) {
         } catch (error) {
             running = null;
             refresh();
-            vscode.window.showErrorMessage(`Firmware release failed: ${error.message}`);
+            vscode.window.showErrorMessage(vscode.l10n.t('Firmware release failed: {0}', buildErrorMessage(error)));
         }
     }
 
@@ -134,7 +158,10 @@ function activate(context) {
         const modes = new Map([
             ['Build and Release', 'release'],
             ['Incremental Release', 'incremental'],
-            ['Check Build Environment', 'check']
+            ['Check Build Environment', 'check'],
+            [taskName('release'), 'release'],
+            [taskName('incremental'), 'incremental'],
+            [taskName('check'), 'check']
         ]);
         const mode = modes.get(name.replace(/^[^:]*:\s*/, ''));
         const project = projects.find(item => item.folder.uri.fsPath === scope?.uri?.fsPath);
@@ -189,12 +216,14 @@ function activate(context) {
             completedExecutions.add(event.execution);
             finishTracking(event.execution);
             if (event.exitCode !== 0) {
-                vscode.window.showErrorMessage('Firmware task failed or was stopped. See the task terminal for details.');
+                vscode.window.showErrorMessage(vscode.l10n.t('Firmware task failed or was stopped. See the task terminal for details.'));
             } else if (completed.mode === 'check') {
-                vscode.window.showInformationMessage(`Environment check passed: ${completed.project.label}.`);
+                vscode.window.showInformationMessage(vscode.l10n.t('Environment check passed: {0}.', completed.project.label));
             } else {
-                const choice = await vscode.window.showInformationMessage(`Firmware release created: ${completed.project.label}.`, 'Show ZIP');
-                if (choice === 'Show ZIP') {
+                const showZip = vscode.l10n.t('Show ZIP');
+                const choice = await vscode.window.showInformationMessage(
+                    vscode.l10n.t('Firmware release created: {0}.', completed.project.label), showZip);
+                if (choice === showZip) {
                     reveal(completed.project);
                 }
             }

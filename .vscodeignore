@@ -6,3 +6,4 @@ package-lock.json
 install.bat
 .gitignore
 .vscodeignore
+.vscode-test/**

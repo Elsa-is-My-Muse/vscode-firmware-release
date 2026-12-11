@@ -1,0 +1,8 @@
+{
+  "extension.displayName": "Firmware Release · 韌體發行",
+  "extension.description": "透過 VS Code 狀態列與檔案總管工具列，呼叫專案本機指令碼建置並封裝韌體。",
+  "firmwareRelease.build.title": "韌體：建置並封裝發行版本",
+  "firmwareRelease.incremental.title": "韌體：增量建置並封裝",
+  "firmwareRelease.check.title": "韌體：檢查建置環境與版本",
+  "firmwareRelease.reveal.title": "韌體：顯示最新發行套件"
+}

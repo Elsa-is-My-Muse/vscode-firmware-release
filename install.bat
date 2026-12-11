@@ -1,8 +1,8 @@
 @echo off
 setlocal
-set "EXTENSION_PACKAGE=%~dp0firmware-release-0.1.3.vsix"
+set "EXTENSION_PACKAGE=%~dp0firmware-release-0.2.0.vsix"
 if not exist "%EXTENSION_PACKAGE%" (
-    echo [ERROR] Download firmware-release-0.1.3.vsix from the repository Releases page first.
+    echo [ERROR] Download firmware-release-0.2.0.vsix from the repository Releases page first.
     exit /b 1
 )
 where code >nul 2>&1

@@ -1,0 +1,8 @@
+{
+  "extension.displayName": "Firmware Release · 固件发布",
+  "extension.description": "通过 VS Code 状态栏和资源管理器工具栏，调用工程本地脚本编译并打包固件。",
+  "firmwareRelease.build.title": "固件：编译并打包发布",
+  "firmwareRelease.incremental.title": "固件：增量编译并打包",
+  "firmwareRelease.check.title": "固件：检查编译环境和版本",
+  "firmwareRelease.reveal.title": "固件：查看最新发布包"
+}

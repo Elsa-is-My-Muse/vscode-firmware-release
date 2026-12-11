@@ -1,28 +1,58 @@
 {
   "name": "firmware-release",
-  "displayName": "Firmware Release",
-  "description": "Build and package firmware using project-local scripts from the VS Code status bar and Explorer toolbar.",
-  "version": "0.1.3",
+  "displayName": "%extension.displayName%",
+  "description": "%extension.description%",
+  "version": "0.2.0",
   "publisher": "elsa-tools",
   "private": true,
   "license": "UNLICENSED",
-  "repository": { "type": "git", "url": "https://github.com/Elsa-is-My-Muse/vscode-firmware-release.git" },
-  "bugs": { "url": "https://github.com/Elsa-is-My-Muse/vscode-firmware-release/issues" },
-  "engines": { "vscode": "^1.85.0", "node": ">=22" },
-  "categories": ["Other"],
-  "extensionKind": ["ui"],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Elsa-is-My-Muse/vscode-firmware-release.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Elsa-is-My-Muse/vscode-firmware-release/issues"
+  },
+  "engines": {
+    "vscode": "^1.85.0",
+    "node": ">=22"
+  },
+  "categories": [
+    "Other"
+  ],
+  "extensionKind": [
+    "ui"
+  ],
   "main": "./extension.js",
-  "activationEvents": ["workspaceContains:build_release.bat"],
+  "activationEvents": [
+    "workspaceContains:build_release.bat"
+  ],
   "capabilities": {
-    "untrustedWorkspaces": { "supported": false },
+    "untrustedWorkspaces": {
+      "supported": false
+    },
     "virtualWorkspaces": false
   },
   "contributes": {
     "commands": [
-      { "command": "firmwareRelease.build", "title": "Firmware: 编译并打包发布", "icon": "$(package)" },
-      { "command": "firmwareRelease.incremental", "title": "Firmware: 增量编译并打包", "enablement": "firmwareRelease.incrementalSupported" },
-      { "command": "firmwareRelease.check", "title": "Firmware: 检查编译环境和版本" },
-      { "command": "firmwareRelease.reveal", "title": "Firmware: 查看最新发布包" }
+      {
+        "command": "firmwareRelease.build",
+        "title": "%firmwareRelease.build.title%",
+        "icon": "$(package)"
+      },
+      {
+        "command": "firmwareRelease.incremental",
+        "title": "%firmwareRelease.incremental.title%",
+        "enablement": "firmwareRelease.incrementalSupported"
+      },
+      {
+        "command": "firmwareRelease.check",
+        "title": "%firmwareRelease.check.title%"
+      },
+      {
+        "command": "firmwareRelease.reveal",
+        "title": "%firmwareRelease.reveal.title%"
+      }
     ],
     "menus": {
       "view/title": [
@@ -36,7 +66,12 @@
   },
   "scripts": {
     "test": "node --test test/*.test.js",
-    "package": "vsce package --no-dependencies --skip-license"
+    "package": "vsce package --no-dependencies --skip-license",
+    "test:localization": "node --test test/localization.test.js",
+    "vscode:prepublish": "npm test"
   },
-  "devDependencies": { "@vscode/vsce": "4.1.1" }
+  "devDependencies": {
+    "@vscode/vsce": "4.1.1"
+  },
+  "l10n": "./l10n"
 }

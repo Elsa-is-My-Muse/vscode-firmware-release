@@ -1,0 +1,8 @@
+{
+  "extension.displayName": "Firmware Release",
+  "extension.description": "Build and package firmware using project-local scripts from the VS Code status bar and Explorer toolbar.",
+  "firmwareRelease.build.title": "Firmware: Build and Release",
+  "firmwareRelease.incremental.title": "Firmware: Incremental Release",
+  "firmwareRelease.check.title": "Firmware: Check Build Environment and Version",
+  "firmwareRelease.reveal.title": "Firmware: Show Latest Release Package"
+}

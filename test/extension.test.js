@@ -30,7 +30,11 @@ function fixture(t, relative = 'include/version_user.h', prefix = 'APP_VERSION')
     return { root, project: detectProject(root) };
 }
 
-function mockHost(root) {
+function mockHost(root, language = 'en', platform = 'win32') {
+    const bundlePath = path.join(__dirname, '..', 'l10n', `bundle.l10n.${language}.json`);
+    const bundle = fs.existsSync(bundlePath) ? JSON.parse(fs.readFileSync(bundlePath, 'utf8')) : {};
+    const localize = (message, ...args) => (bundle[message] || message)
+        .replace(/\{(\d+)\}/g, (placeholder, index) => String(args[Number(index)] ?? placeholder));
     const callbacks = new Map();
     const executions = [];
     const notices = [];
@@ -39,12 +43,17 @@ function mockHost(root) {
     const messages = [];
     const commandCalls = [];
     const responses = {};
+    const picks = [];
     const events = {};
     const folder = { uri: { scheme: 'file', fsPath: root } };
     const disposable = () => ({ dispose() {} });
     const on = name => callback => { events[name] = callback; return disposable(); };
+    const folders = [folder];
+    const workspaceFolderForUri = uri => folders.find(item => uri.fsPath.startsWith(item.uri.fsPath + path.sep));
     const button = { ...disposable(), visible: false, show() { this.visible = true; }, hide() { this.visible = false; } };
     const vscode = {
+        env: { language },
+        l10n: { t: localize },
         StatusBarAlignment: { Left: 1 },
         TaskGroup: { Build: {} },
         TaskRevealKind: { Always: 1 },
@@ -63,12 +72,12 @@ function mockHost(root) {
                 messages.push({ message, actions });
                 return responses.information;
             },
-            showQuickPick: async items => items[0]
+            showQuickPick: async (items, options) => { picks.push({ items, options }); return items[0]; }
         },
         workspace: {
             isTrusted: true,
-            workspaceFolders: [folder],
-            getWorkspaceFolder: () => folder,
+            workspaceFolders: folders,
+            getWorkspaceFolder: workspaceFolderForUri,
             onDidChangeWorkspaceFolders: on('folders'),
             createFileSystemWatcher: pattern => {
                 patterns.push(pattern.pattern);
@@ -94,8 +103,8 @@ function mockHost(root) {
     const original = Module._load;
     Module._load = function (request, ...args) {
         if (request === './project') {
-            // The editor mock represents a Windows host even on Linux CI.
-            return { ...projectHelpers, buildCommand: (project, mode) => buildCommand(project, mode, 'win32') };
+            // Use an explicit host platform so localization tests also run on Linux CI.
+            return { ...projectHelpers, buildCommand: (project, mode) => buildCommand(project, mode, platform) };
         }
         return request === 'vscode' ? vscode : original.call(this, request, ...args);
     };
@@ -109,7 +118,7 @@ function mockHost(root) {
     const context = { subscriptions: [] };
     extension.activate(context);
     return { vscode, callbacks, executions, notices, contexts, patterns, messages,
-        commandCalls, responses, events, button, context };
+        commandCalls, responses, picks, events, button, context };
 }
 
 test('version parsing follows the three source macros and ignores comments and reserved bytes', () => {
@@ -341,4 +350,156 @@ test('untrusted workspaces do not execute firmware scripts', async t => {
     host.vscode.workspace.isTrusted = false;
     await host.callbacks.get('firmwareRelease.build')();
     assert.equal(host.executions.length, 0);
+});
+
+
+const localizedInterfaces = [
+    {
+        language: 'en', release: 'Release', building: 'Building', source: 'Firmware',
+        build: 'Build and Release', incremental: 'Incremental Release', check: 'Check Build Environment',
+        created: 'Firmware release created:', showZip: 'Show ZIP', passed: 'Environment check passed:',
+        failed: 'Firmware task failed or was stopped.', fullRebuild: 'This project requires a full rebuild.',
+        windows: 'Firmware releases require Windows.', trust: 'Trust this workspace',
+        noProject: 'Open a firmware project', noZip: 'No release ZIP exists yet.',
+        select: 'Select the firmware project to build', unavailable: 'version unavailable'
+    },
+    {
+        language: 'zh-cn', release: '发布', building: '编译中', source: '固件',
+        build: '编译并打包发布', incremental: '增量编译并打包', check: '检查编译环境',
+        created: '固件发布包已生成：', showZip: '查看 ZIP', passed: '环境检查通过：',
+        failed: '固件任务失败或已停止', fullRebuild: '此工程需要全量重新编译',
+        windows: '固件发布需要 Windows。', trust: '请先信任此工作区',
+        noProject: '请打开包含 build_release.bat 的固件工程。', noZip: '尚无发布 ZIP',
+        select: '选择要编译的固件工程', unavailable: '版本不可用'
+    },
+    {
+        language: 'zh-tw', release: '發行', building: '建置中', source: '韌體',
+        build: '建置並封裝發行版本', incremental: '增量建置並封裝', check: '檢查建置環境',
+        created: '已產生韌體發行套件：', showZip: '顯示 ZIP', passed: '環境檢查通過：',
+        failed: '韌體工作失敗或已停止', fullRebuild: '此專案需要完整重新建置',
+        windows: '韌體發行需要 Windows。', trust: '請先信任此工作區',
+        noProject: '請開啟包含 build_release.bat 的韌體專案。', noZip: '尚無發行 ZIP',
+        select: '選取要建置的韌體專案', unavailable: '無法取得版本'
+    }
+];
+
+for (const ui of localizedInterfaces) {
+    test(`${ui.language}: status, tasks, notifications and ZIP actions are localized`, async t => {
+        const { root, project } = fixture(t);
+        const archive = path.join(root, 'device_v1.10.32_demo_firmware.zip');
+        fs.writeFileSync(archive, 'release fixture');
+        const host = mockHost(root, ui.language);
+        t.after(() => host.context.subscriptions.forEach(item => item.dispose()));
+        assert.equal(host.button.text, `$(package) ${ui.release} V1.10.32`);
+        assert.ok(host.button.tooltip.includes(project.label));
+        host.responses.information = ui.showZip;
+        await host.callbacks.get('firmwareRelease.build')();
+        const execution = host.executions[0];
+        assert.equal(execution.task.name, ui.build);
+        assert.equal(execution.task.source, ui.source);
+        assert.equal(execution.task.definition.mode, 'release');
+        assert.equal(host.button.text, `$(sync~spin) ${ui.building}`);
+        assert.ok(host.button.tooltip.includes(ui.build));
+        await host.events.processEnd({ execution, exitCode: 0 });
+        const notification = host.messages.find(item => item.message.startsWith(ui.created));
+        assert.ok(notification);
+        assert.ok(notification.message.includes(project.label));
+        assert.deepEqual(notification.actions, [ui.showZip]);
+        assert.ok(host.commandCalls.some(call => call.command === 'revealFileInOS' && call.key.fsPath === archive));
+        await host.callbacks.get('firmwareRelease.check')();
+        assert.equal(host.executions[1].task.name, ui.check);
+        await host.events.processEnd({ execution: host.executions[1], exitCode: 0 });
+        assert.ok(host.notices.some(message => message.startsWith(ui.passed)));
+        await host.callbacks.get('firmwareRelease.incremental')();
+        assert.equal(host.executions[2].task.name, ui.incremental);
+        await host.events.processEnd({ execution: host.executions[2], exitCode: 2 });
+        assert.ok(host.notices.some(message => message.startsWith(ui.failed)));
+    });
+
+    test(`${ui.language}: trust, missing project and missing ZIP messages are localized`, async t => {
+        const { root } = fixture(t);
+        const host = mockHost(root, ui.language);
+        t.after(() => host.context.subscriptions.forEach(item => item.dispose()));
+        await host.callbacks.get('firmwareRelease.reveal')();
+        assert.ok(host.notices.some(message => message.startsWith(ui.noZip)));
+        host.vscode.workspace.isTrusted = false;
+        await host.callbacks.get('firmwareRelease.build')();
+        assert.ok(host.notices.some(message => message.startsWith(ui.trust)));
+        assert.equal(host.executions.length, 0);
+        host.vscode.workspace.isTrusted = true;
+        fs.unlinkSync(path.join(root, 'build_release.bat'));
+        await host.callbacks.get('firmwareRelease.build')();
+        assert.ok(host.notices.some(message => message.startsWith(ui.noProject)));
+    });
+
+    test(`${ui.language}: project picker and unavailable version use translations`, async t => {
+        const { root, project } = fixture(t);
+        const second = fixture(t);
+        fs.writeFileSync(project.header, header('APP_VERSION', 1, 0, 256));
+        const host = mockHost(root, ui.language);
+        t.after(() => host.context.subscriptions.forEach(item => item.dispose()));
+        host.vscode.workspace.workspaceFolders.push({ uri: { scheme: 'file', fsPath: second.root } });
+        await host.callbacks.get('firmwareRelease.build')();
+        assert.equal(host.picks.length, 1);
+        assert.equal(host.picks[0].options.placeHolder, ui.select);
+        assert.equal(host.picks[0].items[0].description, ui.unavailable);
+        assert.equal(host.executions[0].task.execution.options.cwd, root);
+    });
+
+    test(`${ui.language}: build restrictions are localized without changing error codes`, async t => {
+        const { root } = fixture(t, 'src/version_user.h', 'CONTROLLER_VERSION');
+        const host = mockHost(root, ui.language);
+        t.after(() => host.context.subscriptions.forEach(item => item.dispose()));
+        await host.callbacks.get('firmwareRelease.incremental')();
+        assert.equal(host.executions.length, 0);
+        assert.ok(host.notices.some(message => message.includes(ui.fullRebuild)));
+        const unsupported = mockHost(root, ui.language, 'linux');
+        t.after(() => unsupported.context.subscriptions.forEach(item => item.dispose()));
+        await unsupported.callbacks.get('firmwareRelease.build')();
+        assert.equal(unsupported.executions.length, 0);
+        assert.ok(unsupported.notices.some(message => message.includes(ui.windows)));
+    });
+
+    test(`${ui.language}: localized and legacy English native task names are both recognized`, async t => {
+        const { root } = fixture(t);
+        const host = mockHost(root, ui.language);
+        t.after(() => host.context.subscriptions.forEach(item => item.dispose()));
+        for (const name of new Set([ui.build, 'Build and Release'])) {
+            const execution = { task: { definition: { type: 'shell' }, name: `Local: ${name}`,
+                scope: host.vscode.workspace.workspaceFolders[0] } };
+            host.events.taskStart({ execution });
+            assert.equal(host.button.text, `$(sync~spin) ${ui.building}`);
+            await host.events.processEnd({ execution, exitCode: 0 });
+            host.events.taskEnd({ execution });
+        }
+        assert.equal(host.messages.filter(item => item.message.startsWith(ui.created)).length,
+            new Set([ui.build, 'Build and Release']).size);
+        assert.equal(host.button.text, `$(package) ${ui.release} V1.10.32`);
+    });
+}
+
+test('unsupported display languages fall back to English', async t => {
+    const { root } = fixture(t);
+    const host = mockHost(root, 'fr');
+    t.after(() => host.context.subscriptions.forEach(item => item.dispose()));
+    assert.equal(host.button.text, '$(package) Release V1.10.32');
+    await host.callbacks.get('firmwareRelease.build')();
+    assert.equal(host.executions[0].task.name, 'Build and Release');
+    await host.events.processEnd({ execution: host.executions[0], exitCode: 0 });
+    assert.ok(host.notices.some(message => message.startsWith('Firmware release created:')));
+});
+
+
+test('an active editor selects its project without showing a multi-root picker', async t => {
+    const first = fixture(t);
+    const second = fixture(t, 'src/version_user.h', 'CONTROLLER_VERSION');
+    const host = mockHost(first.root, 'zh-cn');
+    t.after(() => host.context.subscriptions.forEach(item => item.dispose()));
+    const secondFolder = { uri: { scheme: 'file', fsPath: second.root } };
+    host.vscode.workspace.workspaceFolders.push(secondFolder);
+    host.vscode.window.activeTextEditor = { document: { uri: { fsPath: second.project.header } } };
+    await host.callbacks.get('firmwareRelease.build')();
+    assert.equal(host.picks.length, 0);
+    assert.equal(host.executions[0].task.execution.options.cwd, second.root);
+    assert.equal(host.contexts.get('firmwareRelease.incrementalSupported'), false);
 });

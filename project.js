@@ -3,6 +3,15 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
+class BuildError extends Error {
+    constructor(code, message, mode) {
+        super(message);
+        this.name = 'BuildError';
+        this.code = code;
+        this.mode = mode;
+    }
+}
+
 function escapePattern(value) {
     return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
@@ -125,14 +134,15 @@ function detectProject(root) {
 
 function buildCommand(project, mode, platform = process.platform) {
     if (platform !== 'win32') {
-        throw new Error('Firmware releases require Windows.');
+        throw new BuildError('WINDOWS_REQUIRED', 'Firmware releases require Windows.');
     }
     const modes = { release: [], incremental: ['--incremental'], check: ['--check'] };
     if (!Object.prototype.hasOwnProperty.call(modes, mode)) {
-        throw new Error(`Unknown release mode: ${mode}`);
+        throw new BuildError('UNKNOWN_MODE', `Unknown release mode: ${mode}`, mode);
     }
     if (mode === 'incremental' && project.supportsIncremental === false) {
-        throw new Error('This project requires a full rebuild. Use Firmware: Build and Release.');
+        throw new BuildError('FULL_REBUILD_REQUIRED',
+            'This project requires a full rebuild. Use Firmware: Build and Release.');
     }
     return {
         executable: process.env.ComSpec || 'cmd.exe',
