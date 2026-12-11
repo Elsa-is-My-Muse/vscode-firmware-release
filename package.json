@@ -1,0 +1,42 @@
+{
+  "name": "firmware-release",
+  "displayName": "Firmware Release",
+  "description": "Build and package firmware using project-local scripts from the VS Code status bar and Explorer toolbar.",
+  "version": "0.1.3",
+  "publisher": "elsa-tools",
+  "private": true,
+  "license": "UNLICENSED",
+  "repository": { "type": "git", "url": "https://github.com/Elsa-is-My-Muse/vscode-firmware-release.git" },
+  "bugs": { "url": "https://github.com/Elsa-is-My-Muse/vscode-firmware-release/issues" },
+  "engines": { "vscode": "^1.85.0", "node": ">=22" },
+  "categories": ["Other"],
+  "extensionKind": ["ui"],
+  "main": "./extension.js",
+  "activationEvents": ["workspaceContains:build_release.bat"],
+  "capabilities": {
+    "untrustedWorkspaces": { "supported": false },
+    "virtualWorkspaces": false
+  },
+  "contributes": {
+    "commands": [
+      { "command": "firmwareRelease.build", "title": "Firmware: 编译并打包发布", "icon": "$(package)" },
+      { "command": "firmwareRelease.incremental", "title": "Firmware: 增量编译并打包", "enablement": "firmwareRelease.incrementalSupported" },
+      { "command": "firmwareRelease.check", "title": "Firmware: 检查编译环境和版本" },
+      { "command": "firmwareRelease.reveal", "title": "Firmware: 查看最新发布包" }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "firmwareRelease.build",
+          "when": "view == workbench.explorer.fileView && firmwareRelease.hasProject",
+          "group": "navigation@10"
+        }
+      ]
+    }
+  },
+  "scripts": {
+    "test": "node --test test/*.test.js",
+    "package": "vsce package --no-dependencies --skip-license"
+  },
+  "devDependencies": { "@vscode/vsce": "4.1.1" }
+}
